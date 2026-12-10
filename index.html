@@ -2987,7 +2987,7 @@ async function payPhotoOrder(lines){
     return o;
   });
   if(!CHECKOUT_URL){
-    st.style.color='';st.textContent='Preview: on the live site your photo uploads securely, then you go to Stripe to pay. Lisa receives the photo with your order.';
+    st.style.color='';st.textContent='Preview: on the live site this opens Stripe\'s secure payment page'+(ORDER_PHOTOS.length?', and your photo is sent to Lisa with the order.':'.');
     return;
   }
   const API=CHECKOUT_URL.replace(/\/checkout.*$/,'');
@@ -3019,10 +3019,9 @@ function submitOrder(e){
   if(!olines.length){showToast('Please add at least one ornament first.');return;}
   const hasPhotoLine=olines.some(l=>l.querySelector('.ol-orn').value==='photo');
   const hasOtherLine=olines.some(l=>l.querySelector('.ol-orn').value==='other');
-  if(hasPhotoLine){
-    if(!ORDER_PHOTOS.length){showToast('Please add your photo first (tap "Add photo").');document.getElementById('photoZone').scrollIntoView({behavior:'smooth',block:'center'});return;}
-    if(!hasOtherLine){payPhotoOrder(olines);return;}
-  }
+  if(hasPhotoLine&&!ORDER_PHOTOS.length){showToast('Please add your photo first (tap "Add photo").');document.getElementById('photoZone').scrollIntoView({behavior:'smooth',block:'center'});return;}
+  // Every line has a set price (ornaments and photo ornaments), so go straight to Stripe. Only a "custom idea" line still needs an email to get a quote.
+  if(!hasOtherLine){payPhotoOrder(olines);return;}
   document.getElementById('orderRecap').innerHTML=document.getElementById('summary').innerHTML;
   const photos=collectPhotos();
   const photoTxt=photos.length?`\n\nPHOTOS (customer will attach these): ${photos.map(p=>p.file.name).join(', ')}`:'';
