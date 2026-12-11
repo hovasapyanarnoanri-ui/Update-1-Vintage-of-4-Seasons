@@ -37,6 +37,8 @@ const CATALOG = {
   "Throne Ornament": {"p":45},
   "Peacock Ornament": {"p":75},
   "Ornament Gift Box": {"box":true},
+  "Ornament Gift Box (Large)": {"box":true,"size":"Large"},
+  "Ornament Gift Box (Small)": {"box":true,"size":"Small"},
   "Jeweled Bow Ornament": {"p":55},
   "Praying Mary Ornament": {"p":55},
   "Angel Ornament": {"p":55},
@@ -52,6 +54,7 @@ const CATALOG = {
   "Rose Cameo Ornament": {"p":55},
   "Framed Ballerina Ornament": {"p":55},
   "Crystal Teardrop Ornament": {"p":55},
+  "Champagne Bottle": {"p":65,"bottle":true},
 };
 
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -92,6 +95,8 @@ function shippingCost(lineCount, zip, isInternational) {
   return base + Math.max(0, lineCount - 1) * SHIP.EXTRA_LINE;
 }
 
+// Initials on the champagne bottle: letters, numbers, space & . ' - only, 12 characters at most
+const cleanInitials = (v) => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} &.'\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12) : '');
 const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '');
 
 // Gift Box: Large = $70 (free with 15 or more ornaments), Small = $30 (free with 3 or more), plus the ornaments inside.
@@ -107,7 +112,7 @@ function boxQuote(items, size) {
   for (const it of items) {
     const [n, c, q] = Array.isArray(it) ? it : [];
     const quantity = Number(q);
-    if (typeof n !== 'string' || !has(CATALOG, n) || CATALOG[n].box || typeof CATALOG[n].p !== 'number') return null;
+    if (typeof n !== 'string' || !has(CATALOG, n) || CATALOG[n].box || CATALOG[n].bottle || typeof CATALOG[n].p !== 'number') return null;
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > BOX_MAX_ITEMS) return null;
     count += quantity;
     if (count > BOX_MAX_ITEMS) return null;
@@ -149,18 +154,18 @@ async function onRequest(context) {
 
   // The website sends each line as {priceId, name, color, qty, items?}. The Stripe price ID rides along,
   // but the price actually charged always comes from CATALOG above (never from the browser).
-  const rows = cart.map((r) => (r && typeof r === 'object' && !Array.isArray(r) ? [r.name, r.color, r.qty, r.items, r.size] : (Array.isArray(r) ? r.slice(0, 4) : r)));
+  const rows = cart.map((r) => (r && typeof r === 'object' && !Array.isArray(r) ? [r.name, r.color, r.qty, r.items, r.size, r.initials] : (Array.isArray(r) ? r.slice(0, 4) : r)));
 
   // Build the form Stripe expects (every price comes from CATALOG above)
   const form = new URLSearchParams();
   form.append('mode', 'payment');
   let n = 0;
   for (const row of rows) {
-    const [name, variant, qty, boxItems, boxSize] = Array.isArray(row) ? row : [];
+    const [name, variant, qty, boxItems, boxSize, initialsRaw] = Array.isArray(row) ? row : [];
     const quantity = Number(qty);
     let unitCents, label;
     if (typeof name === 'string' && has(CATALOG, name) && CATALOG[name].box) {
-      const box = boxQuote(boxItems, boxSize);
+      const box = boxQuote(boxItems, CATALOG[name].size || boxSize);
       if (box === null) return say('Your gift box could not be read. Please go back and rebuild it.', 400);
       unitCents = box.cents;
       label = clean(name, 60) + ' — ' + clean(String(variant), 30) + ' — ' + box.size + ' box — contains ' + box.contents + (box.free ? ' + gift box (free)' : ' + $' + (box.fee / 100) + ' gift box');
@@ -170,6 +175,7 @@ async function onRequest(context) {
       if (typeof price !== 'number') return say('One of the items in your cart could not be found. Please go back and try again.', 400);
       unitCents = Math.round(price * 100);
       label = clean(name, 100) + ' — ' + clean(String(variant), 60);
+      if (CATALOG[name].bottle) { const ini = cleanInitials(initialsRaw); if (ini) label += ' — Initials: "' + ini + '"'; }
     }
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
       return say('One of the items in your cart could not be found. Please go back and try again.', 400);
@@ -541,6 +547,24 @@ async function onRequest(context) {
 // share image and Google product data so every ornament can be found on its own.
 // ---------------------------------------------------------------
 const PAGES = {
+ "champagne-bottle": {
+  "n": "Champagne Bottle",
+  "t": "Handmade Champagne Bottle with Initials | Vintage of 4 Seasons",
+  "m": "Handmade champagne bottle, covered and decorated by hand with roses, lace and pearls. Add your initials. $65, no sales tax.",
+  "d": "Handcrafted decorative bottles, elegantly designed and handcrafted with love. Each bottle features unique decorative details and a luxurious finish. Perfect for weddings, birthdays, anniversaries, bridal showers, or any special celebration.",
+  "p": 65,
+  "box": false,
+  "cat": "Champagne Bottles"
+ },
+ "photo-ornament": {
+  "n": "Photo Ornament",
+  "t": "Photo Ornament, a Custom Keepsake | Vintage of 4 Seasons",
+  "m": "Send a favorite photo and Luso will hand-set it inside a keepsake ornament. $55, no sales tax. Comes in royal blue, pink, red and white.",
+  "d": "Send a favorite photo and Luso will hand-set it inside a keepsake ornament trimmed with jewels, pearls and a tassel.",
+  "p": 55,
+  "box": false,
+  "cat": "Photo Ornaments"
+ },
  "handcrafted-winter-angel": {
   "n": "Handcrafted Winter Angel",
   "t": "Handcrafted Winter Angel | Vintage of 4 Seasons",
@@ -657,6 +681,26 @@ const PAGES = {
   "p": 75,
   "box": false,
   "cat": "Character"
+ },
+ "ornament-gift-box-large": {
+  "n": "Ornament Gift Box (Large)",
+  "t": "Ornament Gift Box (Large), Handmade Keepsake Gift Box | Vintage of 4 Seasons",
+  "m": "Handmade keepsake gift box (large) for your ornaments. No sales tax, ships in about 3 days.",
+  "d": "A velvet keepsake gift box for the ornaments you choose. The large box is $70, free when you put 15 or more ornaments inside, plus the ornaments themselves.",
+  "p": 0,
+  "lp": 70,
+  "box": true,
+  "cat": "Vintage"
+ },
+ "ornament-gift-box-small": {
+  "n": "Ornament Gift Box (Small)",
+  "t": "Ornament Gift Box (Small), Handmade Keepsake Gift Box | Vintage of 4 Seasons",
+  "m": "Handmade keepsake gift box (small) for your ornaments. No sales tax, ships in about 3 days.",
+  "d": "A velvet keepsake gift box for the ornaments you choose. The small box is $30, free when you put 3 or more ornaments inside, plus the ornaments themselves.",
+  "p": 0,
+  "lp": 30,
+  "box": true,
+  "cat": "Vintage"
  },
  "ornament-gift-box": {
   "n": "Ornament Gift Box",
@@ -810,9 +854,9 @@ const RETURN_LD = {"@type":"MerchantReturnPolicy","applicableCountry":"US","retu
 function productJsonLd(slug, pg) {
   const url = SITE + '/ornament/' + slug;
   const offer = pg.box
-    ? { '@type': 'AggregateOffer', priceCurrency: 'USD', lowPrice: '70' }
+    ? { '@type': 'AggregateOffer', priceCurrency: 'USD', lowPrice: String(pg.lp || 70) }
     : { '@type': 'Offer', priceCurrency: 'USD', price: pg.p.toFixed(2) };
-  Object.assign(offer, { availability: 'https://schema.org/InStock', itemCondition: 'https://schema.org/NewCondition', url, priceValidUntil: '2026-12-31', shippingDetails: SHIP_LD, hasMerchantReturnPolicy: RETURN_LD });
+  Object.assign(offer, { availability: 'https://schema.org/InStock', itemCondition: 'https://schema.org/NewCondition', url, priceValidUntil: '2027-12-31', shippingDetails: SHIP_LD, hasMerchantReturnPolicy: RETURN_LD });
   return [
     { '@context': 'https://schema.org', '@type': 'Product', name: pg.n, description: pg.d, category: pg.cat || 'Ornaments', sku: slug, brand: { '@type': 'Brand', name: 'Vintage of 4 Seasons' }, image: SITE + '/img/' + slug + '.jpg', url, offers: offer },
     { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
